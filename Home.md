@@ -34,8 +34,85 @@ Here's a brief one:
 You should end up with this block design:
 ![Vivado block design](https://github.com/AllanGErnst/zynq_gpio_intr_lkm/blob/master/images/blockdesign.png)
 
-The bitstream (hw-description) is called design_1_wrapper.hdf and is now located inside <project root>/project_1/project_1.sdk.
+The bitstream (hardware description) is called design_1_wrapper.hdf and is now located inside <project root>/project_1/project_1.sdk.
+
+![AXI addresses](https://github.com/AllanGErnst/zynq_gpio_intr_lkm/blob/master/images/addresses.png)
+
 
 ### 3. Building PetaLinux including Kernel modules ###
 In order save time writing makefiles, fetching source and header files for both kernel and kernel modules, PetaLinux is used for building both u-boot, fsbl, uimage, rootfs, 
 
+For detailed information please refer to https://www.xilinx.com/support/documentation/sw_manuals/xilinx2017_1/ug1144-petalinux-tools-reference-guide.pdf
+
+In a terminal:
+ - Go to the project root directory
+```
+cd <path_to_project_root>
+```
+ - Source PetaLinux and Xilinx settings to this session:
+```
+source /opt/Petalinux_2017.4/settings.sh
+source /opt/Xilinx/Vivado/2017.4/settings64.sh
+```
+ - Create a new PetaLinux project named plnx-project-lkm
+```
+petalinux-create -t project -n plnx-project-lkm --template zynq
+```
+ - Copy hardware description (design_1_wrapper.hdf) to the master folder and import it into the PetaLinux project:
+```
+cp project_1/project_1.sdk/design_1_wrapper.hdf .
+cd plnx-project-lkm/
+petalinux-config --get-hw-description=../
+```
+ - In the config menu: Image Packaging Configuration &rightarrow; Root filesystem type, choose SD card instead of INITRAMFS &rightarrow; Save
+ - configure U-boot:
+```
+petalinux-config -c u-boot
+```
+ - Boot media &rightarrow; Support for booting from SD/EMMC &rightarrow; Save
+ - configure kernel:
+```
+petalinux-config -c kernel
+```
+ - Save
+ - Build PetaLinux and copy bootimage.bif and createBoot.bat into the build dir:
+```
+petalinux-build
+cd images/linux
+cp master/src/bootgen/bootimage.bif .
+cp master/src/bootgen/createBoot.bat .
+```
+ - Overwrite bootimage.bif with the following:
+```
+the_ROM_image:
+{
+  [bootloader] zynq_fsbl.elf
+               design_1_wrapper.bit
+	       u-boot.elf
+}
+```
+
+ - Copy app_cpu1 from SDK dir:
+```
+cp master/project_1/project_1.sdk/app_cpu1/Debug/app_cpu1.elf .
+```
+ - Make createBoot.bat executable and run it:
+```
+ chmod +x createBoot.bat
+ ./createBoot.bat
+```
+ - Generate uImage:
+```
+petalinux-package --image -c kernel --format uImage
+```
+ - Generate root file system:
+```
+petalinux-config -c rootfs
+```
+ - In config menu: apps &rightarrow; peekpoke enable &rightarrow; SAVE
+
+ - Build:
+```
+petalinux-build
+petalinux-build -c rootfs
+```
