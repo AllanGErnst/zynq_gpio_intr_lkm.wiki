@@ -146,20 +146,13 @@ static int dev_init(void){
         // Request major number from kernel
         if(alloc_chrdev_region( &dev_no , 0, 1,"age_led_dev") < 0) {
         .
-        .
         // Create class and device in /sys/class/<classname>
         driver_class = class_create(THIS_MODULE, CLASS_NAME);
         .
-        .
-        .
         this_device = device_create(driver_class, NULL, dev_no,NULL, DEV_NAME);
-        .
-        .
         .
         // Initialize char_dev to /dev/...
         cdev_init(&c_dev, &fops);
-        .
-        .
         .
 }
 ```
@@ -221,14 +214,15 @@ ssize_t dev_write(struct file *pfile, const char __user *buffer, size_t length, 
 NB. when exchanging buffer data between the device and userspace in **_read_** and **_write_**, make sure always to use copy_to_user() and copy_from_user(), to ensure that the memory is correctly mapped!!
  
 #### IRQ handler ####
-In order to initialize the interrupts and the low level response on the LED, the following are added to the init function: 
+In order to initialize the interrupts and the low level response on the LED, the following are added to the init function.
+First of all the GPIO numbers found in section 4 are used:
 ```cpp
 static unsigned int gpioLED = 1016;
 static unsigned int gpioButton = 1020;
-
+```
+Then the direction the of GPIOs are set and a 200 ms. debounce is added to the button.  
+```cpp
 static int dev_init(void){
-        .
-        .
         .
         // Setup LED and BTN
         ledOn = true;
@@ -240,7 +234,11 @@ static int dev_init(void){
         gpio_direction_input(gpioButton);
         gpio_set_debounce(gpioButton, 200);
         gpio_export(gpioButton, false);
+        .
+```
+Finally the interrupt is configured. First the interrupt number associated with the button is requested and this is then used to request the interrupt, together with handler function name, whether the interrupt should be triggered on a rising or falling edge or one a level, and finally the name that the interrupt is presented by in /proc/interrupts:
 
+```cpp
         // map GPIO number to IRQ number
         irqNumber = gpio_to_irq(gpioButton);
         printk(KERN_INFO "GPIO_INTR: The BTN GPIO is mapped to IRQ: %d\n", irqNumber);
@@ -250,8 +248,14 @@ static int dev_init(void){
 	return result;
 }
 ```
-
-
+```cpp
+static irq_handler_t btn_irq_handler(unsigned int irq, void *dev_id, struct pt_regs *regs){
+	ledOn = !ledOn;
+	gpio_set_value(gpioLED, ledOn);
+	numberPresses++;
+	return (irq_handler_t) IRQ_HANDLED;
+}
+```
 ### 6. Testing ###
 
 ```
