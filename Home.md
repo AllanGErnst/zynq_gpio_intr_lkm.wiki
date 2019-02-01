@@ -40,7 +40,7 @@ It's also important to note the AXI addresses of the GPIO cores, as they are use
 The bitstream (hardware description) is called design_1_wrapper.hdf and is now located inside <project root>/project_1/project_1.sdk.
 
 ### 3. Building PetaLinux including Kernel modules ###
-In order save time writing makefiles, fetching source and header files for both kernel and kernel modules, PetaLinux is used for building both u-boot, fsbl, uimage, rootfs, 
+In order save time writing makefiles, fetching source and header files for both kernel and kernel modules, PetaLinux is used for building both u-boot, fsbl, uimage, rootfs and the kernel module. Like that everything is build against the same version of the kernel.
 
 For detailed information please refer to https://www.xilinx.com/support/documentation/sw_manuals/xilinx2017_1/ug1144-petalinux-tools-reference-guide.pdf
 
@@ -248,6 +248,8 @@ Finally the interrupt is configured. First the interrupt number associated with 
 	return result;
 }
 ```
+The last thing we need to do is to define whats gonna happen when the interrupt is fired. In this example,the LED is toggled and variable numberPresses are incremented. 
+
 ```cpp
 static irq_handler_t btn_irq_handler(unsigned int irq, void *dev_id, struct pt_regs *regs){
 	ledOn = !ledOn;
@@ -258,17 +260,25 @@ static irq_handler_t btn_irq_handler(unsigned int irq, void *dev_id, struct pt_r
 ```
 ### 6. Testing ###
 
+To test the module boot Linux - if running PetaLinux, the username/password are root/root.
+Then the module must be loaded to the kernel. This is done with insmod:
 ```
 root@plnx-project:~# insmod /lib/modules/4.9.0-xilinx-v2017.4/extra/ageintrlkm.ko 
-ageintrlkm: loading out-of-tree module taints kernel.
 GPIO_INTR: inside dev_init  
 GPIO_INTR: Device successfully created
 GPIO_INTR: Initializing GPIOs
 GPIO_INTR: The BTN GPIO is mapped to IRQ: 47
 ```
+As shown the module is loaded and the button is mapped to interrupt number 47. Also the device should show up as GPIO_INTR_STATUS in /dev/.
+
+After loading the module I pressed the button four times which rightfully toggled the LED each time.
+And when displaying the content of the device it says that the interrupt was triggered 4 times.
 ```
 root@plnx-project:~# cat /dev/GPIO_INTR_STATUS 
 The GPIO interrupt has been triggered 4 times
+```
+Also the interrupt can be monitored in /proc/interrupt, where it is listed with the name from the request_irq() in the init function.
+```
 root@plnx-project:~# tail /proc/interrupts 
  38:          0          0     GIC-0  40 Level     f8007000.devcfg
  45:          0          0     GIC-0  41 Edge      f8005000.watchdog
@@ -282,3 +292,12 @@ IPI6:          0          0  completion interrupts
 Err:          0
 root@plnx-project:~# 
 ```
+The module keeps counting up for each button press indicating the it works the way it should.
+
+### 7. Notes ###
+
+It's really not good practice to have magic numbers in a kernel module that we have with the GPIO numbers in this module. A much nicer way to do this would be to parse the desired GPIOs into the module (including the device and interrupt names it should represent itself by) and let it decide if it could run with them. For that you can module_param () - see https://www.tldp.org/LDP/lkmpg/2.6/html/x323.html. 
+That would make the module general and more instances of it could be loaded at the same time.
+
+Happy coding!
+Allan Gjøtterup Ernst - 01/02/2019
