@@ -95,10 +95,16 @@ petalinux-configure -c rootfs
 petalinux-build
 
 ```
+The generated kernel objects for any custom modules are found in /lib/modules/4.9.0-xilinx-v2017.4/extra in the roofs.
+
+For details on formating and copying image files and file system to SD-card, please refer to the aforementioned PetaLinux reference guide.
+
+
 ### 4. Sysfs interface for GPIO ###
+The GPIO Sysfs Interface is for interacting with GPIOs from both Userspace and Kernelspace.
+By default it is enabled in PetaLinux - Make sure that it is enabled if using another kernel in this project.
+Please note that this Interface is now deprecated and may be removed as early as 2020 (see https://github.com/rust-embedded/rust-sysfs-gpio/issues/38)
 
-
-https://github.com/rust-embedded/rust-sysfs-gpio/issues/38
 ```
 root@plnx-project:~# cd /sys/class/gpio/
 root@plnx-project:/sys/class/gpio# ls
