@@ -126,8 +126,9 @@ The same goes for the BNTs that has the GPIO numbers from 1020 to 1023.
 It the kernel module we only focus on the first LED and the first BTN.
 
 ### 5. Interrupt and character driver LKM  ###
-Before reading this last part, I will strongly recommend to read this introduction to character device drives https://linux-kernel-labs.github.io/master/labs/device_drivers.html. 
+Before reading this part, I will strongly recommend to read this introduction to character device drives https://linux-kernel-labs.github.io/master/labs/device_drivers.html. 
 It gives a very good overview of the basic use, functionality and structure of these drivers, including how the module is loaded, how the device driver presents itself, what major and minor numbers are, how to read and write to a device and more.
+For a more detailed view on character device drivers, please refer to https://www.oreilly.com/openbook/linuxdrive3/book/ch03.pdf. 
 
 As mentioned earlier this kernel module contains both a character device driver and an IRQ handler. 
 
@@ -138,15 +139,29 @@ The character device driver consists of an init function that runs whenever the 
 module_init(dev_init);
 module_exit(dev_exit);
 ```
-As seen below, when the module is loaded into the kernel the init function first request a major number, then it makes a class for the device, then the device is created and finally it is initialized in /dev:
+As seen below, when the module is loaded into the kernel the init function first request a major number, then it makes a class for the device, then the device is created and finally it is initialized in /dev (like than we don't need to run mknod after the module is loaded):
 ```cpp
-// Request major number from kernel
-if(alloc_chrdev_region( &dev_no , 0, 1,"age_led_dev") < 0) {...
-// Create class and device in /sys/class/<classname>
-driver_class = class_create(THIS_MODULE, CLASS_NAME);
-this_device = device_create(driver_class, NULL, dev_no,NULL, DEV_NAME);
-// Initialize char_dev to /dev/...
-cdev_init(&c_dev, &fops);
+static int dev_init(void){
+
+        // Request major number from kernel
+        if(alloc_chrdev_region( &dev_no , 0, 1,"age_led_dev") < 0) {
+        .
+        .
+        // Create class and device in /sys/class/<classname>
+        driver_class = class_create(THIS_MODULE, CLASS_NAME);
+        .
+        .
+        .
+        this_device = device_create(driver_class, NULL, dev_no,NULL, DEV_NAME);
+        .
+        .
+        .
+        // Initialize char_dev to /dev/...
+        cdev_init(&c_dev, &fops);
+        .
+        .
+        .
+}
 ```
 The exit function does the exact opposite, destroying the device and the class: 
 ```cpp
@@ -165,7 +180,7 @@ struct file_operations fops = {
 	.release = dev_release
 };
 ```
-The read is used to **_read_** data from the driver to userspace and **_write_** does the opposite. 
+The **_read_** is used to read data from the driver to userspace and **_write_** does the opposite. 
 Whenever a **_read_** or a **_write_** is made from userspace the module first runs **_open_**, does the read/write and then runs **_release_**, to finalizing the operating. 
 The **_open_** function are usually responsible for filling in specific data (if it is the first open call). The **_release_** function is about releasing device-specific resources: unlocking specific data and closing the device. In this example **_open_** writes the string with the numbers of interrupts to the output_buffer, whereas **_release_** does nothing:
 ```cpp
@@ -182,7 +197,60 @@ int dev_release(struct inode *pinode, struct file *pfile){
 	return 0;
 } 
 ```
+The **_read_** then copies the output_buffer to the user buffer. Since this is a read only device, all **_write_** does is the tell the user exactly that, when attempting to write to the device:
+```cpp
+static ssize_t dev_read(struct file *pfile, char __user *buffer, size_t length, loff_t *offset){
+	/* If offset is behind the end of a file we have nothing to read */
+	if( *offset >= BUFFER_SIZE )
+		return 0;
+	/* If a user tries to read more than we have, read only as many bytes as we have */
+	if( *offset + length > BUFFER_SIZE )
+		length = BUFFER_SIZE - *offset;
+	if( copy_to_user(buffer, output_buffer + *offset, length) != 0 )
+		return -EFAULT;    
+	/* Move reading offset */
+	*offset += length;
+	return length;
+}
+
+ssize_t dev_write(struct file *pfile, const char __user *buffer, size_t length, loff_t *offset){
+	printk(KERN_ALERT "GPIO_INTR is a read only device\n");
+	return -EROFS;
+}
+```
+NB. when exchanging buffer data between the device and userspace in **_read_** and **_write_**, make sure always to use copy_to_user() and copy_from_user(), to ensure that the memory is correctly mapped!!
+ 
 #### IRQ handler ####
+In order to initialize the interrupts and the low level response on the LED, the following are added to the init function: 
+```cpp
+static unsigned int gpioLED = 1016;
+static unsigned int gpioButton = 1020;
+
+static int dev_init(void){
+        .
+        .
+        .
+        // Setup LED and BTN
+        ledOn = true;
+        gpio_request(gpioLED, "sysfs");
+        gpio_direction_output(gpioLED, ledOn);
+        gpio_export(gpioLED, false);
+
+        gpio_request(gpioButton, "sysfs");
+        gpio_direction_input(gpioButton);
+        gpio_set_debounce(gpioButton, 200);
+        gpio_export(gpioButton, false);
+
+        // map GPIO number to IRQ number
+        irqNumber = gpio_to_irq(gpioButton);
+        printk(KERN_INFO "GPIO_INTR: The BTN GPIO is mapped to IRQ: %d\n", irqNumber);
+
+        // Request interrupt
+        result = request_irq(irqNumber,(irq_handler_t) btn_irq_handler,IRQF_TRIGGER_RISING,"gpio_intr_handler",NULL);
+	return result;
+}
+```
+
 
 ### 6. Testing ###
 
