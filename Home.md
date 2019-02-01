@@ -155,8 +155,7 @@ device_destroy(driver_class,dev_no);
 class_destroy(driver_class);
 unregister_chrdev_region(dev_no,1);
 ```
-
-Other than that is has four main functions that are used to handle the file operations:
+When the module is loaded the four main functions **_read_**, **_write_**, **_open_** and **_release_** are used to handle the file operations:
 ```cpp
 struct file_operations fops = {
 	.owner   = THIS_MODULE,
@@ -166,7 +165,23 @@ struct file_operations fops = {
 	.release = dev_release
 };
 ```
-The read operation is called when the device is being read from userspace and write
+The read is used to **_read_** data from the driver to userspace and **_write_** does the opposite. 
+Whenever a **_read_** or a **_write_** is made from userspace the module first runs **_open_**, does the read/write and then runs **_release_**, to finalizing the operating. 
+The **_open_** function are usually responsible for filling in specific data (if it is the first open call). The **_release_** function is about releasing device-specific resources: unlocking specific data and closing the device. In this example **_open_** writes the string with the numbers of interrupts to the output_buffer, whereas **_release_** does nothing:
+```cpp
+int dev_open(struct inode *pinode, struct file *pfile){
+	openCnt++;
+	sprintf(output_buffer, "The GPIO interrupt has been triggered %d times\n", numberPresses); 
+	//printk(KERN_ALERT "OPENING Simple Character Driver. It has been opened %d times\n", openCnt);
+	return 0;
+}
+
+int dev_release(struct inode *pinode, struct file *pfile){
+	closeCnt++;
+	//printk(KERN_ALERT "CLOSING Simple Character Driver. It has been closed %d times\n", closeCnt);
+	return 0;
+} 
+```
 #### IRQ handler ####
 
 ### 6. Testing ###
