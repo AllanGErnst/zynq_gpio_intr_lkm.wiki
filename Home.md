@@ -105,13 +105,23 @@ The GPIO Sysfs Interface is for interacting with GPIOs from both Userspace and K
 By default it is enabled in PetaLinux - Make sure that it is enabled if using another kernel in this project.
 Please note that this Interface is now deprecated and may be removed as early as 2020 (see https://github.com/rust-embedded/rust-sysfs-gpio/issues/38)
 
+In order to retrieve the GPIO numbers for det LEDs and BTNs used in the kernel module, cd to /sys/class/gpio/ and list the contents:
 ```
 root@plnx-project:~# cd /sys/class/gpio/
 root@plnx-project:/sys/class/gpio# ls
 export  gpiochip1016  gpiochip1020  gpiochip898  unexport
+```
+In order to determine which is which, display the label for the gpiochips like this:
+```
 root@plnx-project:/sys/class/gpio# cat gpiochip1016/label 
 /amba_pl/gpio@41210000
 root@plnx-project:/sys/class/gpio# cat gpiochip1020/label 
 /amba_pl/gpio@41200000
-
 ```
+The results show that: 
+1016 refers to AXI address 0x4121_0000 (the LEDs) and 
+1020 refers to AXI address 0x4120_0000 (the BTNs)
+
+This means the first for the four LED (bit 0) has GPIO number 1016 and last (bit 3) has number 1019. 
+The same goes for the BNTs that has the GPIO numbers from 1020 to 1023.
+It the kernel module we only focus on the first LED and the first BTN.
