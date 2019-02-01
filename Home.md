@@ -95,3 +95,17 @@ petalinux-configure -c rootfs
 petalinux-build
 
 ```
+### 4. Sysfs interface for GPIO ###
+
+
+https://github.com/rust-embedded/rust-sysfs-gpio/issues/38
+```
+root@plnx-project:~# cd /sys/class/gpio/
+root@plnx-project:/sys/class/gpio# ls
+export  gpiochip1016  gpiochip1020  gpiochip898  unexport
+root@plnx-project:/sys/class/gpio# cat gpiochip1016/label 
+/amba_pl/gpio@41210000
+root@plnx-project:/sys/class/gpio# cat gpiochip1020/label 
+/amba_pl/gpio@41200000
+
+```
