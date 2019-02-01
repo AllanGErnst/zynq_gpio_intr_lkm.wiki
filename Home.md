@@ -129,18 +129,46 @@ It the kernel module we only focus on the first LED and the first BTN.
 Before reading this last part, I will strongly recommend to read this introduction to character device drives https://linux-kernel-labs.github.io/master/labs/device_drivers.html. 
 It gives a very good overview of the basic use, functionality and structure of these drivers, including how the module is loaded, how the device driver presents itself, what major and minor numbers are, how to read and write to a device and more.
 
-As mentioned earlier this kernel module contains both a device driver and an IRQ handler. 
+As mentioned earlier this kernel module contains both a character device driver and an IRQ handler. 
 
+#### Character device driver  ####
 
+The character device driver consists of an init function that runs whenever the module is loaded in the system and an exit function that runs whenever it is unloaded. This is defined in the bottom of the code:
+```cpp
+module_init(dev_init);
+module_exit(dev_exit);
+```
+As seen below, when the module is loaded into the kernel the init function first request a major number, then it makes a class for the device, then the device is created and finally it is initialized in /dev:
+```cpp
+// Request major number from kernel
+if(alloc_chrdev_region( &dev_no , 0, 1,"age_led_dev") < 0) {...
+// Create class and device in /sys/class/<classname>
+driver_class = class_create(THIS_MODULE, CLASS_NAME);
+this_device = device_create(driver_class, NULL, dev_no,NULL, DEV_NAME);
+// Initialize char_dev to /dev/...
+cdev_init(&c_dev, &fops);
+```
+The exit function does the exact opposite, destroying the device and the class: 
+```cpp
+cdev_del(&c_dev);
+device_destroy(driver_class,dev_no);
+class_destroy(driver_class);
+unregister_chrdev_region(dev_no,1);
+```
+
+Other than that is has four main functions that are used to handle the file operations:
 ```cpp
 struct file_operations fops = {
 	.owner   = THIS_MODULE,
 	.read    = dev_read,
 	.write   = dev_write,
 	.open    = dev_open,
-	.release = dev_close
+	.release = dev_release
 };
 ```
+The read operation is called when the device is being read from userspace and write
+#### IRQ handler ####
+
 ### 6. Testing ###
 
 ```
