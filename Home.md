@@ -127,3 +127,30 @@ It the kernel module we only focus on the first LED and the first BTN.
 
 ### 5. Interrupt and character driver LKM  ###
 
+
+### 6. Testing ###
+
+```
+root@plnx-project:~# insmod /lib/modules/4.9.0-xilinx-v2017.4/extra/ageintrlkm.ko 
+ageintrlkm: loading out-of-tree module taints kernel.
+GPIO_INTR: inside dev_init  
+GPIO_INTR: Device successfully created
+GPIO_INTR: Initializing GPIOs
+GPIO_INTR: The BTN GPIO is mapped to IRQ: 47
+```
+```
+root@plnx-project:~# cat /dev/GPIO_INTR_STATUS 
+The GPIO interrupt has been triggered 4 times
+root@plnx-project:~# tail /proc/interrupts 
+ 38:          0          0     GIC-0  40 Level     f8007000.devcfg
+ 45:          0          0     GIC-0  41 Edge      f8005000.watchdog
+ 47:          4          0     xgpio   0 Edge      gpio_intr_handler
+IPI1:          0          0  Timer broadcast interrupts
+IPI2:        828       1261  Rescheduling interrupts
+IPI3:         15         42  Function call interrupts
+IPI4:          0          0  CPU stop interrupts
+IPI5:          0          0  IRQ work interrupts
+IPI6:          0          0  completion interrupts
+Err:          0
+root@plnx-project:~# 
+```
